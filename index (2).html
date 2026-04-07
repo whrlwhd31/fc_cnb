@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>FC CNB</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* ===== RESET & VARIABLES ===== */
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+:root {
+  --green: #1D9E75; --green-light: #E1F5EE; --green-dark: #085041;
+  --amber: #BA7517; --amber-light: #FAEEDA;
+  --red: #E24B4A; --red-light: #FCEBEB;
+  --blue: #378ADD; --blue-light: #E6F1FB;
+  --gray: #888780; --gray-light: #F1EFE8; --gray-dark: #2C2C2A;
+  --bg: #f4f5f2; --card: #ffffff; --text: #1a1a18; --muted: #888780;
+  --border: rgba(0,0,0,0.09); --radius: 14px; --radius-sm: 9px;
+  --nav-h: 64px; --header-h: 56px;
+}
+html, body { height: 100%; }
+body { font-family: -apple-system, 'Noto Sans KR', 'Apple SD Gothic Neo', sans-serif; background: var(--bg); color: var(--text); }
+button, input, textarea, select { font-family: inherit; }
+
+/* ===== LAYOUT ===== */
+.app { max-width: 430px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; position: relative; background: var(--bg); }
+.header { background: var(--card); border-bottom: 0.5px solid var(--border); height: var(--header-h); display: flex; align-items: center; justify-content: space-between; padding: 0 16px; position: sticky; top: 0; z-index: 100; }
+.header-logo { font-size: 19px; font-weight: 800; color: var(--green-dark); letter-spacing: -0.5px; }
+.header-logo em { color: var(--green); font-style: normal; }
+.header-right { display: flex; align-items: center; gap: 8px; }
+.role-badge { font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 20px; }
+.role-admin { background: var(--amber-light); color: var(--amber); }
+.role-user { background: var(--blue-light); color: var(--blue); }
+.user-name-badge { font-size: 13px; color: var(--muted); }
+.logout-btn { font-size: 12px; color: var(--muted); border: 0.5px solid var(--border); background: var(--gray-light); padding: 4px 10px; border-radius: 20px; cursor: pointer; }
+
+.content { flex: 1; overflow-y: auto; padding-bottom: calc(var(--nav-h) + 8px); }
+.page { display: none; padding: 16px; }
+.page.active { display: block; }
+
+/* ===== NAV ===== */
+.nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; height: var(--nav-h); background: var(--card); border-top: 0.5px solid var(--border); display: flex; align-items: center; z-index: 100; }
+.nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0; cursor: pointer; color: var(--muted); }
+.nav-item.active { color: var(--green); }
+.nav-icon { font-size: 22px; line-height: 1; }
+.nav-label { font-size: 10px; font-weight: 600; }
+
+/* ===== CARDS ===== */
+.card { background: var(--card); border-radius: var(--radius); border: 0.5px solid var(--border); padding: 16px; margin-bottom: 12px; }
+.section-title { font-size: 21px; font-weight: 800; color: var(--text); margin-bottom: 4px; letter-spacing: -0.5px; }
+.section-sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+.card-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 10px; }
+
+/* ===== HOME ===== */
+.hero { background: linear-gradient(135deg, var(--green-dark) 0%, var(--green) 100%); border-radius: var(--radius); padding: 20px 18px; margin-bottom: 14px; }
+.hero-greeting { font-size: 13px; color: rgba(255,255,255,0.75); margin-bottom: 4px; }
+.hero-name { font-size: 22px; font-weight: 800; color: white; letter-spacing: -0.5px; }
+.hero-sub { font-size: 13px; color: rgba(255,255,255,0.7); margin-top: 6px; }
+.hero-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-top: 14px; }
+.hero-stat { background: rgba(255,255,255,0.15); border-radius: 10px; padding: 10px 6px; text-align: center; }
+.hero-stat-num { font-size: 20px; font-weight: 800; color: white; }
+.hero-stat-label { font-size: 10px; color: rgba(255,255,255,0.8); margin-top: 2px; }
+
+/* ===== UPCOMING ===== */
+.upcoming-item { display: flex; gap: 12px; padding: 12px 0; border-bottom: 0.5px solid var(--border); align-items: center; }
+.upcoming-item:last-child { border-bottom: none; }
+.upcoming-date { width: 42px; text-align: center; flex-shrink: 0; }
+.upcoming-date .day { font-size: 22px; font-weight: 800; color: var(--green); line-height: 1; }
+.upcoming-date .weekday { font-size: 10px; color: var(--muted); }
+.upcoming-info { flex: 1; }
+.upcoming-title { font-size: 14px; font-weight: 600; }
+.upcoming-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.upcoming-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* ===== FEE NOTICE ===== */
+.fee-notice { background: var(--amber-light); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; border-left: 3px solid var(--amber); }
+.fee-notice-title { font-size: 14px; font-weight: 700; color: var(--amber); }
+.fee-notice-body { font-size: 13px; color: #5F5E5A; margin-top: 4px; line-height: 1.6; }
+
+/* ===== SCHEDULE CARD ===== */
+.schedule-card { background: var(--card); border-radius: var(--radius); border: 0.5px solid var(--border); overflow: hidden; margin-bottom: 14px; }
+.schedule-head { background: var(--green); padding: 14px 16px; display: flex; justify-content: space-between; align-items: flex-start; }
+.schedule-head.past { background: var(--gray); }
+.schedule-head-left .sch-date { color: rgba(255,255,255,0.8); font-size: 12px; font-weight: 600; }
+.schedule-head-left .sch-title { color: white; font-size: 17px; font-weight: 800; margin-top: 2px; letter-spacing: -0.3px; }
+.schedule-dday { font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: rgba(255,255,255,0.22); color: white; flex-shrink: 0; }
+.schedule-body { padding: 14px 16px; }
+.schedule-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+.sch-meta-item { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.sch-location-link { font-size: 13px; color: var(--blue); display: flex; align-items: center; gap: 4px; text-decoration: none; font-weight: 600; }
+.sch-location-link:hover { text-decoration: underline; }
+
+/* ===== ATTEND ===== */
+.attend-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+.attend-btns { display: flex; gap: 8px; margin-bottom: 12px; }
+.attend-btn { flex: 1; padding: 10px 4px; border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: var(--bg); font-size: 13px; font-weight: 700; cursor: pointer; text-align: center; transition: all 0.15s; }
+.attend-btn.yes.sel { background: var(--green-light); border-color: var(--green); color: var(--green-dark); }
+.attend-btn.late.sel { background: var(--amber-light); border-color: var(--amber); color: var(--amber); }
+.attend-btn.no.sel { background: var(--red-light); border-color: var(--red); color: var(--red); }
+.attend-chips { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+.chip { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; display: flex; align-items: center; gap: 4px; }
+.chip.yes { background: var(--green-light); color: var(--green-dark); }
+.chip.late { background: var(--amber-light); color: var(--amber); }
+.chip.no { background: var(--red-light); color: var(--red); }
+
+/* ===== COMMENTS ===== */
+.comment-section { border-top: 0.5px solid var(--border); padding-top: 12px; }
+.comment-section-title { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 10px; }
+.comment { display: flex; gap: 8px; margin-bottom: 10px; }
+.avatar { border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 700; flex-shrink: 0; }
+.avatar-sm { width: 28px; height: 28px; font-size: 11px; }
+.avatar-md { width: 36px; height: 36px; font-size: 13px; }
+.avatar-lg { width: 42px; height: 42px; font-size: 15px; }
+.comment-bubble { background: var(--gray-light); border-radius: 0 var(--radius-sm) var(--radius-sm) var(--radius-sm); padding: 8px 10px; flex: 1; }
+.comment-name { font-size: 11px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
+.comment-text { font-size: 13px; color: var(--text); line-height: 1.5; }
+.comment-time { font-size: 10px; color: var(--muted); margin-top: 3px; }
+.comment-del { font-size: 11px; color: var(--red); cursor: pointer; margin-left: 6px; }
+.comment-input-row { display: flex; gap: 8px; margin-top: 10px; }
+.comment-input { flex: 1; border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: 9px 12px; font-size: 13px; background: var(--bg); color: var(--text); outline: none; }
+.comment-input:focus { border-color: var(--green); }
+.comment-send { background: var(--green); color: white; border: none; border-radius: var(--radius-sm); padding: 9px 14px; font-size: 13px; font-weight: 700; cursor: pointer; flex-shrink: 0; }
+
+/* ===== FEE PAGE ===== */
+.fee-hero { background: linear-gradient(135deg, var(--green-dark), var(--green)); border-radius: var(--radius); padding: 20px 18px; margin-bottom: 14px; }
+.fee-hero-label { font-size: 12px; color: rgba(255,255,255,0.7); margin-bottom: 4px; }
+.fee-hero-amount { font-size: 32px; font-weight: 800; color: white; letter-spacing: -1px; }
+.fee-hero-sub { font-size: 12px; color: rgba(255,255,255,0.65); margin-top: 4px; }
+.fee-progress { background: rgba(255,255,255,0.25); border-radius: 6px; height: 6px; margin-top: 12px; overflow: hidden; }
+.fee-progress-bar { height: 100%; background: white; border-radius: 6px; transition: width 0.5s; }
+.member-row { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 0.5px solid var(--border); }
+.member-row:last-child { border-bottom: none; }
+.member-info { flex: 1; }
+.member-name { font-size: 14px; font-weight: 600; }
+.member-detail { font-size: 12px; color: var(--muted); margin-top: 1px; }
+.fee-badge { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 20px; flex-shrink: 0; }
+.fee-paid { background: var(--green-light); color: var(--green-dark); }
+.fee-unpaid { background: var(--red-light); color: var(--red); }
+.fee-partial { background: var(--amber-light); color: var(--amber); }
+
+/* ===== ADMIN ===== */
+.admin-banner { background: linear-gradient(135deg, #1a1a18, #2C2C2A); border-radius: var(--radius); padding: 18px 16px; margin-bottom: 16px; }
+.admin-banner-title { font-size: 15px; font-weight: 800; color: white; }
+.admin-banner-sub { font-size: 12px; color: rgba(255,255,255,0.55); margin-top: 3px; }
+.stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.stat-card { background: var(--card); border-radius: var(--radius); border: 0.5px solid var(--border); padding: 14px; text-align: center; }
+.stat-num { font-size: 26px; font-weight: 800; color: var(--green); letter-spacing: -1px; }
+.stat-label { font-size: 12px; color: var(--muted); margin-top: 3px; }
+.admin-menu { background: var(--card); border-radius: var(--radius); border: 0.5px solid var(--border); overflow: hidden; }
+.admin-menu-item { display: flex; align-items: center; gap: 14px; padding: 16px; cursor: pointer; border-bottom: 0.5px solid var(--border); transition: background 0.1s; }
+.admin-menu-item:last-child { border-bottom: none; }
+.admin-menu-item:active { background: var(--gray-light); }
+.menu-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+.menu-text { flex: 1; }
+.menu-text .t { font-size: 15px; font-weight: 600; }
+.menu-text .s { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.menu-arrow { color: var(--muted); font-size: 18px; }
+
+/* ===== MODAL ===== */
+.overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; align-items: flex-end; justify-content: center; }
+.overlay.open { display: flex; }
+.modal { background: var(--card); border-radius: 20px 20px 0 0; padding: 20px 20px 32px; width: 100%; max-width: 430px; max-height: 90vh; overflow-y: auto; }
+.modal-handle { width: 36px; height: 4px; background: var(--border); border-radius: 2px; margin: 0 auto 18px; }
+.modal-title { font-size: 18px; font-weight: 800; margin-bottom: 18px; letter-spacing: -0.3px; }
+.form-group { margin-bottom: 14px; }
+.form-label { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: 0.4px; }
+.form-input { width: 100%; border: 0.5px solid var(--border); border-radius: var(--radius-sm); padding: 11px 13px; font-size: 14px; background: var(--bg); color: var(--text); outline: none; }
+.form-input:focus { border-color: var(--green); background: white; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.btn-primary { width: 100%; background: var(--green); color: white; border: none; border-radius: var(--radius-sm); padding: 14px; font-size: 15px; font-weight: 700; cursor: pointer; margin-top: 6px; letter-spacing: -0.2px; }
+.btn-primary:active { opacity: 0.85; }
+.btn-secondary { width: 100%; background: var(--gray-light); color: var(--text); border: none; border-radius: var(--radius-sm); padding: 14px; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 8px; }
+.btn-danger { background: var(--red-light); color: var(--red); border: none; border-radius: var(--radius-sm); padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+
+/* ===== AUTH ===== */
+.auth-screen { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 32px 24px; background: var(--bg); max-width: 430px; margin: 0 auto; }
+.auth-logo { font-size: 40px; font-weight: 900; color: var(--green-dark); letter-spacing: -1px; margin-bottom: 6px; }
+.auth-logo em { color: var(--green); font-style: normal; }
+.auth-tagline { font-size: 14px; color: var(--muted); margin-bottom: 36px; }
+.auth-card { background: var(--card); border-radius: var(--radius); border: 0.5px solid var(--border); padding: 24px; width: 100%; }
+.auth-title { font-size: 18px; font-weight: 800; margin-bottom: 18px; }
+.auth-toggle { font-size: 13px; color: var(--muted); text-align: center; margin-top: 16px; }
+.auth-toggle a { color: var(--green); font-weight: 600; cursor: pointer; text-decoration: none; }
+.auth-error { background: var(--red-light); color: var(--red); font-size: 13px; padding: 10px 12px; border-radius: var(--radius-sm); margin-top: 10px; }
+
+/* ===== FAB ===== */
+.fab { position: fixed; bottom: calc(var(--nav-h) + 14px); right: 16px; width: 52px; height: 52px; background: var(--green); border-radius: 50%; display: none; align-items: center; justify-content: center; font-size: 28px; color: white; cursor: pointer; box-shadow: 0 4px 16px rgba(29,158,117,0.35); z-index: 90; }
+.fab.show { display: flex; }
+
+/* ===== EMPTY / LOADING ===== */
+.empty { text-align: center; padding: 48px 24px; color: var(--muted); }
+.empty-icon { font-size: 40px; margin-bottom: 12px; }
+.empty-text { font-size: 15px; font-weight: 600; }
+.empty-sub { font-size: 13px; margin-top: 4px; }
+.spinner { display: flex; align-items: center; justify-content: center; padding: 48px; }
+.spinner::after { content: ''; width: 32px; height: 32px; border: 3px solid var(--border); border-top-color: var(--green); border-radius: 50%; animation: spin 0.7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.toast { position: fixed; bottom: calc(var(--nav-h) + 14px); left: 50%; transform: translateX(-50%); background: var(--gray-dark); color: white; font-size: 13px; font-weight: 600; padding: 10px 18px; border-radius: 20px; z-index: 999; opacity: 0; transition: opacity 0.2s; pointer-events: none; white-space: nowrap; }
+.toast.show { opacity: 1; }
+
+/* Parish selector */
+.parish-option { flex: 1; display: flex; align-items: center; justify-content: center; padding: 11px 8px; border-radius: var(--radius-sm); border: 1.5px solid var(--border); background: var(--bg); font-size: 14px; font-weight: 600; cursor: pointer; transition: all 0.15s; color: var(--muted); }
+.parish-option.selected { background: var(--green-light); border-color: var(--green); color: var(--green-dark); }
+
+/* Parish badge */
+.parish-badge { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 20px; background: var(--blue-light); color: var(--blue); margin-left: 4px; }
+</style>
+</head>
+<body>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<!-- Auth Screen -->
+<div id="authScreen">
+  <div class="auth-screen">
+    <div class="auth-logo">⚽ FC <em>CNB</em></div>
+    <div class="auth-tagline">우리 팀 풋살 관리 앱</div>
+    <div class="auth-card">
+      <div class="auth-title" id="authTitle">로그인</div>
+      <!-- Login Form -->
+      <div id="loginForm">
+        <div class="form-group">
+          <label class="form-label">전화번호</label>
+          <input class="form-input" type="tel" id="loginPhone" placeholder="010-0000-0000" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">비밀번호 (생년월일 6자리)</label>
+          <input class="form-input" type="password" id="loginPw" placeholder="예: 990101" maxlength="8" />
+        </div>
+        <button class="btn-primary" onclick="doLogin()">로그인</button>
+        <div id="loginError" class="auth-error" style="display:none;"></div>
+        <div class="auth-toggle">계정이 없으신가요? <a onclick="switchAuth('signup')">회원가입</a></div>
+      </div>
+      <!-- Signup Form -->
+      <div id="signupForm" style="display:none;">
+        <div class="form-group">
+          <label class="form-label">이름</label>
+          <input class="form-input" type="text" id="signupName" placeholder="실명 입력" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">전화번호 (로그인 아이디)</label>
+          <input class="form-input" type="tel" id="signupPhone" placeholder="010-0000-0000" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">소속 교구</label>
+          <div style="display:flex;gap:10px;">
+            <label class="parish-option" id="parish1-label">
+              <input type="radio" name="parish" id="parish1" value="1교구" style="display:none;" onchange="selectParish(this)" />
+              <span>⛪ 1교구</span>
+            </label>
+            <label class="parish-option" id="parish2-label">
+              <input type="radio" name="parish" id="parish2" value="2교구" style="display:none;" onchange="selectParish(this)" />
+              <span>⛪ 2교구</span>
+            </label>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">비밀번호 (생년월일 6자리)</label>
+          <input class="form-input" type="password" id="signupPw" placeholder="예: 990101" maxlength="8" inputmode="numeric" />
+          <div style="font-size:11px;color:var(--muted);margin-top:5px;">생년월일 6자리로 설정됩니다 (예: 990101)</div>
+        </div>
+        <button class="btn-primary" onclick="doSignup()">회원가입</button>
+        <div id="signupError" class="auth-error" style="display:none;"></div>
+        <div class="auth-toggle">이미 계정이 있으신가요? <a onclick="switchAuth('login')">로그인</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Main App -->
+<div id="mainApp" style="display:none;">
+  <div class="app">
+    <!-- Header -->
+    <div class="header">
+      <div class="header-logo">⚽ FC <em>CNB</em></div>
+      <div class="header-right">
+        <div class="user-name-badge" id="headerName"></div>
+        <div class="role-badge" id="headerRole"></div>
+        <div class="logout-btn" onclick="doLogout()">로그아웃</div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+
+      <!-- HOME -->
+      <div class="page active" id="page-home">
+        <div class="hero">
+          <div class="hero-greeting">안녕하세요 👋</div>
+          <div class="hero-name" id="heroName">회원 님</div>
+          <div class="hero-sub" id="heroSub">이번 달 현황을 확인하세요</div>
+          <div class="hero-stats">
+            <div class="hero-stat"><div class="hero-stat-num" id="homeTotalGames">-</div><div class="hero-stat-label">총 경기</div></div>
+            <div class="hero-stat"><div class="hero-stat-num" id="homeAttended">-</div><div class="hero-stat-label">참석</div></div>
+            <div class="hero-stat"><div class="hero-stat-num" id="homeAbsent">-</div><div class="hero-stat-label">불참</div></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-label">다가오는 일정</div>
+          <div id="upcomingList"><div class="spinner"></div></div>
+        </div>
+        <div id="feeNoticeHome"></div>
+      </div>
+
+      <!-- SCHEDULE -->
+      <div class="page" id="page-schedule">
+        <div class="section-title">일정</div>
+        <div class="section-sub">출석 체크 및 댓글</div>
+        <div id="scheduleList"><div class="spinner"></div></div>
+      </div>
+
+      <!-- FEE -->
+      <div class="page" id="page-fee">
+        <div class="section-title">회비</div>
+        <div class="section-sub" id="feeMonthLabel">납부 현황</div>
+        <div id="feeContent"><div class="spinner"></div></div>
+      </div>
+
+      <!-- ADMIN -->
+      <div class="page" id="page-admin">
+        <div class="section-title">관리자</div>
+        <div class="section-sub">팀 운영 관리</div>
+        <div class="admin-banner">
+          <div class="admin-banner-title">🛡 관리자 모드</div>
+          <div class="admin-banner-sub" id="adminBannerSub">FC CNB</div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-card"><div class="stat-num" id="adminTotalMembers">-</div><div class="stat-label">전체 회원</div></div>
+          <div class="stat-card"><div class="stat-num" id="adminPaidMembers">-</div><div class="stat-label">이번 달 납부</div></div>
+          <div class="stat-card"><div class="stat-num" id="adminTotalSchedules">-</div><div class="stat-label">이번 달 일정</div></div>
+          <div class="stat-card"><div class="stat-num" id="adminAvgAttend">-</div><div class="stat-label">평균 출석률</div></div>
+        </div>
+        <div class="admin-menu">
+          <div class="admin-menu-item" onclick="openModal('scheduleModal')">
+            <div class="menu-icon" style="background:#E1F5EE;">📅</div>
+            <div class="menu-text"><div class="t">일정 등록</div><div class="s">새 경기 또는 이벤트 추가</div></div>
+            <div class="menu-arrow">›</div>
+          </div>
+          <div class="admin-menu-item" onclick="goPage('fee'); loadFee();">
+            <div class="menu-icon" style="background:#FCEBEB;">💰</div>
+            <div class="menu-text"><div class="t">회비 납부 처리</div><div class="s">회원별 납부 상태 관리</div></div>
+            <div class="menu-arrow">›</div>
+          </div>
+          <div class="admin-menu-item" onclick="openModal('memberModal'); loadMembers();">
+            <div class="menu-icon" style="background:#E6F1FB;">👥</div>
+            <div class="menu-text"><div class="t">회원 관리</div><div class="s">회원 권한·정보 수정</div></div>
+            <div class="menu-arrow">›</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /content -->
+
+    <!-- Nav -->
+    <div class="nav">
+      <div class="nav-item active" id="nav-home" onclick="goPage('home')">
+        <div class="nav-icon">🏠</div><div class="nav-label">홈</div>
+      </div>
+      <div class="nav-item" id="nav-schedule" onclick="goPage('schedule')">
+        <div class="nav-icon">📅</div><div class="nav-label">일정</div>
+      </div>
+      <div class="nav-item" id="nav-fee" onclick="goPage('fee')">
+        <div class="nav-icon">💰</div><div class="nav-label">회비</div>
+      </div>
+      <div class="nav-item" id="nav-admin" style="display:none;" onclick="goPage('admin')">
+        <div class="nav-icon">🛡</div><div class="nav-label">관리자</div>
+      </div>
+    </div>
+
+    <div class="fab" id="fab" onclick="openModal('scheduleModal')">+</div>
+  </div>
+</div>
+
+<!-- ===== MODALS ===== -->
+
+<!-- Schedule Modal -->
+<div class="overlay" id="scheduleModal" onclick="closeOverlay('scheduleModal',event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="schedulModalTitle">📅 일정 등록</div>
+    <input type="hidden" id="editScheduleId" />
+    <div class="form-group">
+      <label class="form-label">일정 제목</label>
+      <input class="form-input" id="sch_title" placeholder="예: 정기 풋살 (오전)" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">날짜</label>
+      <input class="form-input" type="date" id="sch_date" />
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">시작 시간</label>
+        <input class="form-input" type="time" id="sch_start" />
+      </div>
+      <div class="form-group">
+        <label class="form-label">종료 시간</label>
+        <input class="form-input" type="time" id="sch_end" />
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">장소 이름</label>
+      <input class="form-input" id="sch_location" placeholder="예: 노원 풋살파크" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">장소 URL (선택)</label>
+      <input class="form-input" type="url" id="sch_location_url" placeholder="https://naver.me/..." />
+    </div>
+    <div class="form-group">
+      <label class="form-label">메모 (선택)</label>
+      <input class="form-input" id="sch_note" placeholder="추가 안내사항" />
+    </div>
+    <button class="btn-primary" onclick="saveSchedule()">등록하기</button>
+    <button class="btn-secondary" onclick="closeModal('scheduleModal')">취소</button>
+  </div>
+</div>
+
+<!-- Member Modal -->
+<div class="overlay" id="memberModal" onclick="closeOverlay('memberModal',event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title">👥 회원 관리</div>
+    <div id="memberList"><div class="spinner"></div></div>
+    <button class="btn-secondary" onclick="closeModal('memberModal')" style="margin-top:12px;">닫기</button>
+  </div>
+</div>
+
+<!-- Fee Edit Modal -->
+<div class="overlay" id="feeEditModal" onclick="closeOverlay('feeEditModal',event)">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <div class="modal-title" id="feeEditModalTitle">💰 회비 처리</div>
+    <input type="hidden" id="feeEditUserId" />
+    <input type="hidden" id="feeEditYearMonth" />
+    <div class="form-group">
+      <label class="form-label">납부 금액</label>
+      <input class="form-input" type="number" id="feeEditAmount" placeholder="30000" />
+    </div>
+    <div class="form-group">
+      <label class="form-label">메모 (선택)</label>
+      <input class="form-input" id="feeEditNote" placeholder="납부 방법 등" />
+    </div>
+    <button class="btn-primary" onclick="saveFee()">저장</button>
+    <button class="btn-secondary" onclick="closeModal('feeEditModal')">취소</button>
+  </div>
+</div>
+
+<script>
+// ===== SUPABASE CONFIG =====
+// 아래 값을 본인 Supabase 프로젝트 값으로 교체하세요
+const SUPABASE_URL = 'https://YOUR_PROJECT_ID.supabase.co';
+const SUPABASE_ANON_KEY = 'YOUR_ANON_KEY';
+const { createClient } = supabase;
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+const FEE_AMOUNT = 30000;
+const ACCOUNT_INFO = '국민은행 123-456-789 (FC CNB)';
+
+let currentUser = null;
+let currentProfile = null;
+let currentPage = 'home';
+
+// ===== AUTH =====
+async function checkAuth() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (session) {
+    await loadProfile(session.user.id);
+    showApp();
+  } else {
+    document.getElementById('authScreen').style.display = '';
+  }
+}
+
+async function loadProfile(uid) {
+  const { data } = await sb.from('profiles').select('*').eq('id', uid).single();
+  currentProfile = data;
+  currentUser = { id: uid };
+}
+
+function showApp() {
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('mainApp').style.display = '';
+  const isAdmin = currentProfile?.role === 'admin';
+  document.getElementById('headerName').textContent = currentProfile?.name || '';
+  document.getElementById('headerRole').textContent = isAdmin ? '관리자' : '일반회원';
+  document.getElementById('headerRole').className = 'role-badge ' + (isAdmin ? 'role-admin' : 'role-user');
+  document.getElementById('heroName').textContent = (currentProfile?.name || '회원') + ' 님';
+  document.getElementById('adminBannerSub').textContent = 'FC CNB · 관리자: ' + (currentProfile?.name || '');
+  if (isAdmin) {
+    document.getElementById('nav-admin').style.display = '';
+    document.getElementById('fab').classList.add('show');
+  }
+  loadHome();
+}
+
+function switchAuth(mode) {
+  document.getElementById('loginForm').style.display = mode === 'login' ? '' : 'none';
+  document.getElementById('signupForm').style.display = mode === 'signup' ? '' : 'none';
+  document.getElementById('authTitle').textContent = mode === 'login' ? '로그인' : '회원가입';
+}
+
+async function doLogin() {
+  const phone = document.getElementById('loginPhone').value.trim().replace(/-/g,'');
+  const pw = document.getElementById('loginPw').value;
+  const errEl = document.getElementById('loginError');
+  errEl.style.display = 'none';
+  if (!phone || !pw) { errEl.textContent = '전화번호와 비밀번호를 입력해 주세요.'; errEl.style.display = ''; return; }
+  const email = phoneToEmail(phone);
+  const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
+  if (error) { errEl.textContent = '전화번호 또는 비밀번호가 올바르지 않습니다.'; errEl.style.display = ''; return; }
+  await loadProfile(data.user.id);
+  showApp();
+}
+
+async function doSignup() {
+  const name = document.getElementById('signupName').value.trim();
+  const phone = document.getElementById('signupPhone').value.trim().replace(/-/g,'');
+  const parish = document.querySelector('input[name="parish"]:checked')?.value;
+  const pw = document.getElementById('signupPw').value;
+  const errEl = document.getElementById('signupError');
+  errEl.style.display = 'none';
+  if (!name) { errEl.textContent = '이름을 입력해 주세요.'; errEl.style.display = ''; return; }
+  if (!phone || phone.length < 10) { errEl.textContent = '전화번호를 올바르게 입력해 주세요.'; errEl.style.display = ''; return; }
+  if (!parish) { errEl.textContent = '소속 교구를 선택해 주세요.'; errEl.style.display = ''; return; }
+  if (!pw || pw.length < 6) { errEl.textContent = '생년월일 6자리를 입력해 주세요. (예: 990101)'; errEl.style.display = ''; return; }
+  const email = phoneToEmail(phone);
+  const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { name, phone, parish } } });
+  if (error) {
+    if (error.message.includes('already')) errEl.textContent = '이미 가입된 전화번호입니다.';
+    else errEl.textContent = error.message;
+    errEl.style.display = ''; return;
+  }
+  if (data.user) {
+    await loadProfile(data.user.id);
+    showApp();
+    showToast('가입 완료! 환영합니다 🎉');
+  }
+}
+
+async function doLogout() {
+  await sb.auth.signOut();
+  currentUser = null; currentProfile = null;
+  document.getElementById('mainApp').style.display = 'none';
+  document.getElementById('authScreen').style.display = '';
+}
+
+// ===== NAVIGATION =====
+function goPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  document.getElementById('nav-' + name).classList.add('active');
+  currentPage = name;
+  if (name === 'schedule') loadSchedules();
+  if (name === 'fee') loadFee();
+  if (name === 'admin') loadAdminStats();
+  const fab = document.getElementById('fab');
+  if (currentProfile?.role === 'admin' && (name === 'schedule' || name === 'admin')) fab.classList.add('show');
+  else fab.classList.remove('show');
+}
+
+// ===== HOME =====
+async function loadHome() {
+  // My stats
+  const ym = getYM();
+  const [{ data: myAttend }, { data: upcomingData }, { data: myFee }] = await Promise.all([
+    sb.from('attendances').select('status').eq('user_id', currentUser.id),
+    sb.from('schedules').select('id,title,date,start_time,location,location_url').gte('date', new Date().toISOString().slice(0,10)).order('date').limit(3),
+    sb.from('fees').select('*').eq('user_id', currentUser.id).eq('year_month', ym).single()
+  ]);
+  const yes = myAttend?.filter(a => a.status === 'yes').length || 0;
+  const no = myAttend?.filter(a => a.status === 'no').length || 0;
+  document.getElementById('homeTotalGames').textContent = myAttend?.length || 0;
+  document.getElementById('homeAttended').textContent = yes;
+  document.getElementById('homeAbsent').textContent = no;
+  const rate = myAttend?.length ? Math.round(yes / myAttend.length * 100) : 0;
+  const parishText = currentProfile?.parish ? ` · ${currentProfile.parish}` : '';
+  document.getElementById('heroSub').textContent = `이번 달 출석률 ${rate}%${parishText} · 회비 ${myFee?.paid_amount >= FEE_AMOUNT ? '납부 완료' : '미납'}`;
+
+  // Upcoming
+  const upEl = document.getElementById('upcomingList');
+  if (!upcomingData?.length) { upEl.innerHTML = '<div class="empty"><div class="empty-text">예정된 일정이 없습니다</div></div>'; }
+  else {
+    upEl.innerHTML = upcomingData.map(s => {
+      const d = new Date(s.date + 'T00:00:00');
+      const days = ['일','월','화','수','목','금','토'];
+      const dday = Math.ceil((d - new Date().setHours(0,0,0,0)) / 86400000);
+      return `<div class="upcoming-item">
+        <div class="upcoming-date"><div class="day">${d.getDate()}</div><div class="weekday">${days[d.getDay()]}</div></div>
+        <div class="upcoming-info">
+          <div class="upcoming-title">${s.title}</div>
+          <div class="upcoming-meta">🏟 ${s.location} · ⏰ ${fmtTime(s.start_time)}</div>
+        </div>
+        <div class="upcoming-dot" style="background:${dday<=7?'var(--green)':'var(--gray)'}"></div>
+      </div>`;
+    }).join('');
+  }
+
+  // Fee notice
+  const noticeEl = document.getElementById('feeNoticeHome');
+  if (!myFee || myFee.paid_amount < FEE_AMOUNT) {
+    noticeEl.innerHTML = `<div class="fee-notice">
+      <div class="fee-notice-title">💰 이번 달 회비 안내</div>
+      <div class="fee-notice-body">${ym.replace('-','년 ')}월 회비 <strong>${FEE_AMOUNT.toLocaleString()}원</strong>을 납부해 주세요.<br>계좌: ${ACCOUNT_INFO}</div>
+    </div>`;
+  } else { noticeEl.innerHTML = ''; }
+}
+
+// ===== SCHEDULES =====
+async function loadSchedules() {
+  const el = document.getElementById('scheduleList');
+  el.innerHTML = '<div class="spinner"></div>';
+  const { data: schedules } = await sb.from('schedules').select('*').order('date', { ascending: false }).limit(20);
+  if (!schedules?.length) { el.innerHTML = '<div class="empty"><div class="empty-icon">📅</div><div class="empty-text">등록된 일정이 없습니다</div></div>'; return; }
+
+  const today = new Date().toISOString().slice(0,10);
+  const ids = schedules.map(s => s.id);
+  const [{ data: allAttend }, { data: myAttend }, { data: comments }] = await Promise.all([
+    sb.from('attendances').select('schedule_id,status').in('schedule_id', ids),
+    sb.from('attendances').select('schedule_id,status').in('schedule_id', ids).eq('user_id', currentUser.id),
+    sb.from('comments').select('id,schedule_id,content,created_at,profiles(name)').in('schedule_id', ids).order('created_at')
+  ]);
+
+  el.innerHTML = schedules.map(s => {
+    const isPast = s.date < today;
+    const myA = myAttend?.find(a => a.schedule_id === s.id);
+    const yes = allAttend?.filter(a => a.schedule_id === s.id && a.status === 'yes').length || 0;
+    const late = allAttend?.filter(a => a.schedule_id === s.id && a.status === 'late').length || 0;
+    const no = allAttend?.filter(a => a.schedule_id === s.id && a.status === 'no').length || 0;
+    const schComments = comments?.filter(c => c.schedule_id === s.id) || [];
+    const d = new Date(s.date + 'T00:00:00');
+    const days = ['일','월','화','수','목','금','토'];
+    const dday = Math.ceil((d - new Date().setHours(0,0,0,0)) / 86400000);
+    const ddayStr = isPast ? '종료' : dday === 0 ? 'D-Day' : `D-${dday}`;
+    const locLink = s.location_url
+      ? `<a class="sch-location-link" href="${s.location_url}" target="_blank">🏟 ${s.location} <span style="font-size:10px;">바로가기 ↗</span></a>`
+      : `<span class="sch-meta-item">🏟 ${s.location}</span>`;
+    const editBtn = currentProfile?.role === 'admin'
+      ? `<span style="font-size:12px;color:var(--muted);cursor:pointer;margin-left:6px;" onclick="editSchedule('${s.id}')">✏️</span>
+         <span style="font-size:12px;color:var(--red);cursor:pointer;margin-left:4px;" onclick="deleteSchedule('${s.id}')">🗑</span>`
+      : '';
+    return `<div class="schedule-card" id="sc-${s.id}">
+      <div class="schedule-head${isPast?' past':''}">
+        <div class="schedule-head-left">
+          <div class="sch-date">${s.date.replace(/-/g,'.')} (${days[d.getDay()]})</div>
+          <div class="sch-title">${s.title}${editBtn}</div>
+        </div>
+        <div class="schedule-dday">${ddayStr}</div>
+      </div>
+      <div class="schedule-body">
+        <div class="schedule-meta">
+          ${locLink}
+          <span class="sch-meta-item">⏰ ${fmtTime(s.start_time)} ~ ${fmtTime(s.end_time)}</span>
+          ${s.note ? `<span class="sch-meta-item">📝 ${s.note}</span>` : ''}
+        </div>
+        <div class="attend-label">출석 체크</div>
+        <div class="attend-btns">
+          <div class="attend-btn yes${myA?.status==='yes'?' sel':''}" onclick="setAttend('${s.id}','yes',this)">✓ 참석</div>
+          <div class="attend-btn late${myA?.status==='late'?' sel':''}" onclick="setAttend('${s.id}','late',this)">⏱ 늦참</div>
+          <div class="attend-btn no${myA?.status==='no'?' sel':''}" onclick="setAttend('${s.id}','no',this)">✗ 불참</div>
+        </div>
+        <div class="attend-chips">
+          <div class="chip yes">✓ ${yes}명</div>
+          <div class="chip late">⏱ ${late}명</div>
+          <div class="chip no">✗ ${no}명</div>
+        </div>
+        <div class="comment-section">
+          <div class="comment-section-title" id="ctitle-${s.id}">💬 댓글 ${schComments.length}개</div>
+          <div id="clist-${s.id}">${schComments.map(c => renderComment(c)).join('')}</div>
+          <div class="comment-input-row">
+            <input class="comment-input" id="cinput-${s.id}" placeholder="댓글 입력..." onkeydown="if(event.key==='Enter')addComment('${s.id}')" />
+            <button class="comment-send" onclick="addComment('${s.id}')">전송</button>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderComment(c) {
+  const name = c.profiles?.name || '회원';
+  const initials = name.slice(0,2);
+  const time = new Date(c.created_at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  const canDel = currentProfile?.role === 'admin' || c.user_id === currentUser?.id;
+  return `<div class="comment" id="cmt-${c.id}">
+    <div class="avatar avatar-sm" style="background:var(--green-light);color:var(--green-dark);">${initials}</div>
+    <div class="comment-bubble">
+      <div class="comment-name">${name}${canDel?`<span class="comment-del" onclick="deleteComment('${c.id}','${c.schedule_id}')">삭제</span>`:''}</div>
+      <div class="comment-text">${c.content}</div>
+      <div class="comment-time">${time}</div>
+    </div>
+  </div>`;
+}
+
+async function setAttend(scheduleId, status, btn) {
+  const group = btn.parentElement;
+  group.querySelectorAll('.attend-btn').forEach(b => b.classList.remove('sel'));
+  btn.classList.add('sel');
+  await sb.from('attendances').upsert({ schedule_id: scheduleId, user_id: currentUser.id, status, updated_at: new Date().toISOString() }, { onConflict: 'schedule_id,user_id' });
+  showToast(status === 'yes' ? '참석으로 체크했어요 ✓' : status === 'late' ? '늦참으로 체크했어요 ⏱' : '불참으로 체크했어요');
+}
+
+async function addComment(scheduleId) {
+  const input = document.getElementById('cinput-' + scheduleId);
+  const content = input.value.trim();
+  if (!content) return;
+  input.value = '';
+  const { data, error } = await sb.from('comments').insert({ schedule_id: scheduleId, user_id: currentUser.id, content }).select('id,schedule_id,content,created_at,profiles(name)').single();
+  if (!error && data) {
+    document.getElementById('clist-' + scheduleId).insertAdjacentHTML('beforeend', renderComment(data));
+    const titleEl = document.getElementById('ctitle-' + scheduleId);
+    const cur = parseInt(titleEl.textContent.match(/\d+/)?.[0] || 0);
+    titleEl.textContent = `💬 댓글 ${cur+1}개`;
+  }
+}
+
+async function deleteComment(commentId, scheduleId) {
+  if (!confirm('댓글을 삭제할까요?')) return;
+  await sb.from('comments').delete().eq('id', commentId);
+  const el = document.getElementById('cmt-' + commentId);
+  if (el) el.remove();
+  const titleEl = document.getElementById('ctitle-' + scheduleId);
+  const cur = parseInt(titleEl.textContent.match(/\d+/)?.[0] || 1);
+  titleEl.textContent = `💬 댓글 ${Math.max(0, cur-1)}개`;
+}
+
+// ===== ADMIN SCHEDULE =====
+function openScheduleModal(schedule = null) {
+  document.getElementById('editScheduleId').value = schedule?.id || '';
+  document.getElementById('schedulModalTitle').textContent = schedule ? '📅 일정 수정' : '📅 일정 등록';
+  document.getElementById('sch_title').value = schedule?.title || '';
+  document.getElementById('sch_date').value = schedule?.date || '';
+  document.getElementById('sch_start').value = schedule?.start_time?.slice(0,5) || '';
+  document.getElementById('sch_end').value = schedule?.end_time?.slice(0,5) || '';
+  document.getElementById('sch_location').value = schedule?.location || '';
+  document.getElementById('sch_location_url').value = schedule?.location_url || '';
+  document.getElementById('sch_note').value = schedule?.note || '';
+  openModal('scheduleModal');
+}
+
+async function saveSchedule() {
+  const id = document.getElementById('editScheduleId').value;
+  const payload = {
+    title: document.getElementById('sch_title').value.trim(),
+    date: document.getElementById('sch_date').value,
+    start_time: document.getElementById('sch_start').value,
+    end_time: document.getElementById('sch_end').value,
+    location: document.getElementById('sch_location').value.trim(),
+    location_url: document.getElementById('sch_location_url').value.trim() || null,
+    note: document.getElementById('sch_note').value.trim() || null,
+    created_by: currentUser.id
+  };
+  if (!payload.title || !payload.date || !payload.start_time || !payload.end_time || !payload.location) {
+    showToast('제목, 날짜, 시간, 장소는 필수입니다'); return;
+  }
+  if (id) await sb.from('schedules').update(payload).eq('id', id);
+  else await sb.from('schedules').insert(payload);
+  closeModal('scheduleModal');
+  showToast(id ? '일정이 수정됐습니다' : '일정이 등록됐습니다 📅');
+  loadSchedules();
+}
+
+async function editSchedule(id) {
+  const { data } = await sb.from('schedules').select('*').eq('id', id).single();
+  openScheduleModal(data);
+}
+
+async function deleteSchedule(id) {
+  if (!confirm('일정을 삭제할까요?')) return;
+  await sb.from('schedules').delete().eq('id', id);
+  showToast('일정이 삭제됐습니다');
+  loadSchedules();
+}
+
+// ===== FEE =====
+async function loadFee() {
+  const ym = getYM();
+  document.getElementById('feeMonthLabel').textContent = ym.replace('-','년 ') + '월 납부 현황';
+  const el = document.getElementById('feeContent');
+  el.innerHTML = '<div class="spinner"></div>';
+  const [{ data: members }, { data: fees }] = await Promise.all([
+    sb.from('profiles').select('id,name').order('name'),
+    sb.from('fees').select('*').eq('year_month', ym)
+  ]);
+  const feeMap = {};
+  fees?.forEach(f => feeMap[f.user_id] = f);
+  const totalPaid = fees?.reduce((s, f) => s + (f.paid_amount || 0), 0) || 0;
+  const totalGoal = (members?.length || 0) * FEE_AMOUNT;
+  const pct = totalGoal ? Math.round(totalPaid / totalGoal * 100) : 0;
+  const paidCount = fees?.filter(f => f.paid_amount >= FEE_AMOUNT).length || 0;
+  const colors = ['#E1F5EE','#E6F1FB','#FAEEDA','#FCEBEB','#EEEDFE','#EAF3DE'];
+  const textColors = ['#085041','#0C447C','#633806','#791F1F','#3C3489','#27500A'];
+
+  el.innerHTML = `<div class="fee-hero">
+    <div class="fee-hero-label">${ym.replace('-','년 ')}월 수납 현황</div>
+    <div class="fee-hero-amount">${totalPaid.toLocaleString()}원</div>
+    <div class="fee-hero-sub">목표 ${totalGoal.toLocaleString()}원 중 ${pct}% 달성 · ${paidCount}명 완납</div>
+    <div class="fee-progress"><div class="fee-progress-bar" style="width:${pct}%"></div></div>
+  </div>
+  <div class="card" style="padding:0 16px;">
+    ${(members || []).map((m, i) => {
+      const fee = feeMap[m.id];
+      const paid = fee?.paid_amount || 0;
+      const ci = i % colors.length;
+      const initials = m.name.slice(0,2);
+      let statusClass = 'fee-unpaid'; let statusText = '미납';
+      if (paid >= FEE_AMOUNT) { statusClass = 'fee-paid'; statusText = '완납'; }
+      else if (paid > 0) { statusClass = 'fee-partial'; statusText = `${paid.toLocaleString()}원`; }
+      const editBtn = currentProfile?.role === 'admin'
+        ? `<div class="fee-badge ${statusClass}" style="cursor:pointer;" onclick="openFeeEdit('${m.id}','${m.name}','${ym}',${paid},'${fee?.note||''}')">${statusText}</div>`
+        : `<div class="fee-badge ${statusClass}">${statusText}</div>`;
+      return `<div class="member-row">
+        <div class="avatar avatar-md" style="background:${colors[ci]};color:${textColors[ci]};">${initials}</div>
+        <div class="member-info">
+          <div class="member-name">${m.name}${m.parish ? `<span class="parish-badge">${m.parish}</span>` : ''}</div>
+          <div class="member-detail">${fee?.paid_at ? new Date(fee.paid_at).toLocaleDateString('ko-KR') + ' 납부' : '미납'}</div>
+        </div>
+        ${editBtn}
+      </div>`;
+    }).join('')}
+  </div>`;
+}
+
+function openFeeEdit(userId, name, ym, paid, note) {
+  document.getElementById('feeEditUserId').value = userId;
+  document.getElementById('feeEditYearMonth').value = ym;
+  document.getElementById('feeEditModalTitle').textContent = `💰 ${name} 회비 처리`;
+  document.getElementById('feeEditAmount').value = paid || '';
+  document.getElementById('feeEditNote').value = note || '';
+  openModal('feeEditModal');
+}
+
+async function saveFee() {
+  const userId = document.getElementById('feeEditUserId').value;
+  const ym = document.getElementById('feeEditYearMonth').value;
+  const amount = parseInt(document.getElementById('feeEditAmount').value) || 0;
+  const note = document.getElementById('feeEditNote').value.trim();
+  await sb.from('fees').upsert({
+    user_id: userId, year_month: ym, amount: FEE_AMOUNT,
+    paid_amount: amount, note: note || null,
+    paid_at: amount > 0 ? new Date().toISOString() : null,
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'user_id,year_month' });
+  closeModal('feeEditModal');
+  showToast('회비 정보가 저장됐습니다 💰');
+  loadFee();
+}
+
+// ===== ADMIN =====
+async function loadAdminStats() {
+  const ym = getYM();
+  const today = new Date().toISOString().slice(0,10);
+  const monthStart = ym + '-01';
+  const monthEnd = ym + '-31';
+  const [{ count: members }, { data: fees }, { data: monthSch }, { data: allAttend }] = await Promise.all([
+    sb.from('profiles').select('*', { count: 'exact', head: true }),
+    sb.from('fees').select('paid_amount').eq('year_month', ym),
+    sb.from('schedules').select('id').gte('date', monthStart).lte('date', monthEnd),
+    sb.from('attendances').select('status')
+  ]);
+  const paid = fees?.filter(f => f.paid_amount >= FEE_AMOUNT).length || 0;
+  const totalA = allAttend?.length || 0;
+  const yesA = allAttend?.filter(a => a.status === 'yes').length || 0;
+  const avgRate = totalA ? Math.round(yesA / totalA * 100) : 0;
+  document.getElementById('adminTotalMembers').textContent = members || 0;
+  document.getElementById('adminPaidMembers').textContent = paid;
+  document.getElementById('adminTotalSchedules').textContent = monthSch?.length || 0;
+  document.getElementById('adminAvgAttend').textContent = avgRate + '%';
+}
+
+async function loadMembers() {
+  const el = document.getElementById('memberList');
+  const { data: members } = await sb.from('profiles').select('*').order('name');
+  const colors = ['#E1F5EE','#E6F1FB','#FAEEDA','#FCEBEB'];
+  const textColors = ['#085041','#0C447C','#633806','#791F1F'];
+  el.innerHTML = (members || []).map((m, i) => {
+    const ci = i % colors.length;
+    return `<div class="member-row">
+      <div class="avatar avatar-md" style="background:${colors[ci]};color:${textColors[ci]};">${m.name.slice(0,2)}</div>
+      <div class="member-info">
+        <div class="member-name">${m.name}${m.parish ? `<span class="parish-badge">${m.parish}</span>` : ''}</div>
+        <div class="member-detail">${m.phone || ''} · ${m.role === 'admin' ? '관리자' : '일반회원'}</div>
+      </div>
+      <button class="btn-danger" onclick="toggleRole('${m.id}','${m.role}',this)">${m.role === 'admin' ? '→일반' : '→관리자'}</button>
+    </div>`;
+  }).join('');
+}
+
+async function toggleRole(uid, currentRole, btn) {
+  const newRole = currentRole === 'admin' ? 'user' : 'admin';
+  await sb.from('profiles').update({ role: newRole }).eq('id', uid);
+  btn.parentElement.querySelector('.member-detail').textContent = newRole === 'admin' ? '관리자' : '일반회원';
+  btn.textContent = newRole === 'admin' ? '→일반' : '→관리자';
+  btn.setAttribute('onclick', `toggleRole('${uid}','${newRole}',this)`);
+  showToast('권한이 변경됐습니다');
+}
+
+// ===== MODAL HELPERS =====
+function openModal(id) { document.getElementById(id).classList.add('open'); }
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function closeOverlay(id, e) { if (e.target === document.getElementById(id)) closeModal(id); }
+
+// ===== UTILS =====
+function phoneToEmail(phone) {
+  // 전화번호를 내부 이메일로 변환 (Supabase Auth용)
+  const digits = phone.replace(/\D/g,'');
+  return `${digits}@futsal.internal`;
+}
+function selectParish(radio) {
+  document.querySelectorAll('.parish-option').forEach(el => el.classList.remove('selected'));
+  radio.closest('.parish-option').classList.add('selected');
+}
+function getYM() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+function fmtTime(t) { return t ? t.slice(0,5) : ''; }
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+// ===== INIT =====
+checkAuth();
+</script>
+</body>
+</html>
